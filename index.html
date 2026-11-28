@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ELH TOEIC Practice</title>
+<link rel="icon" type="image/png" href="favicon.png">
+<link rel="apple-touch-icon" href="logo.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="gate" class="gate">
+  <div class="gate-card">
+    <img src="logo.png" alt="Logo Engliterate Learning Hub" class="gate-logo">
+    <h1>ELH TOEIC Practice</h1>
+    <p class="meta">Web tự luyện TOEIC dành cho học viên Engliterate Learning Hub</p>
+    <div id="gate-body"><p class="meta">Đang tải…</p></div>
+    <p class="meta" style="margin-top:18px"><a href="privacy.html">Chính sách quyền riêng tư</a> · <a href="terms.html">Điều khoản sử dụng</a></p>
+  </div>
+</div>
+
+<div id="shell" class="layout" hidden>
+  <aside>
+    <a class="logo" href="#" onclick="go('home');return false"><img src="logo-mark.png" alt=""><div>TOEIC Practice<small>Engliterate Learning Hub</small></div></a>
+    <nav id="nav"></nav>
+    <div class="links meta" id="who"></div>
+  </aside>
+  <div class="main-col">
+    <header><strong id="crumb"></strong><div class="row"><span class="meta hide-sm" id="who-top"></span><button onclick="logout()">Đăng xuất</button></div></header>
+    <main id="app" class="wrap"></main>
+  </div>
+</div>
+
+<dialog id="confirm">
+  <h2>Nộp bài?</h2>
+  <p id="confirm-text"></p>
+  <div class="row">
+    <button onclick="closeConfirm()">Quay lại làm tiếp</button>
+    <button class="primary" id="confirm-submit" onclick="submitExam(false)">Nộp bài</button>
+  </div>
+</dialog>
+
+<script src="config.js"></script>
+<script src="https://accounts.google.com/gsi/client" async defer></script>
+<script src="app.js"></script>
+</body>
+</html>
