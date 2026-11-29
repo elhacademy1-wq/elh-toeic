@@ -143,3 +143,5 @@ dialog::backdrop{background:#09263f88}
  .palette{grid-template-columns:repeat(6,1fr)}
 }
 .blank{white-space:nowrap;background:#fff3c4;padding:0 5px;border-radius:5px;font-weight:700}
+#ex-main{scroll-margin-top:150px}
+@media(max-width:900px){#ex-main{scroll-margin-top:12px}}

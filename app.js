@@ -219,7 +219,12 @@ function renderQuestion() {
 }
 window.choose = k => { const q = S.exam.lesson.questions[S.exam.index]; S.exam.answers[q.so_cau] = k; saveExam(); renderQuestion(); };
 window.flagQ = () => { const q = S.exam.lesson.questions[S.exam.index]; S.exam.marks[q.so_cau] = !S.exam.marks[q.so_cau]; saveExam(); renderQuestion(); };
-window.jump = i => { S.exam.index = i; saveExam(); renderQuestion(); if (innerWidth <= 900) { const p = $('#ex-pal'); if (p) p.open = false; $('#ex-main').scrollIntoView({ block: 'start' }); } };
+window.jump = i => {
+  S.exam.index = i; saveExam(); renderQuestion();
+  if (innerWidth <= 900) { const p = $('#ex-pal'); if (p) p.open = false; }
+  const m = $('#ex-main'), top = m.getBoundingClientRect().top;
+  if (innerWidth <= 900 || top < 0 || top > innerHeight * 0.5) m.scrollIntoView({ block: 'start' });
+};
 window.askSubmit = () => {
   const l = S.exam.lesson, blanks = l.questions.filter(q => !S.exam.answers[q.so_cau]).map(q => q.so_cau);
   $('#confirm-text').textContent = blanks.length ? `Còn ${blanks.length} câu bỏ trống: ${blanks.join(', ')}.` : 'Bạn đã trả lời tất cả các câu.';
@@ -458,7 +463,10 @@ async function openUploader() {
   if (!isTeacher()) { go('home'); return; }
   if (!window.renderUpload || !window.JSZip) {
     app.innerHTML = loading('Đang mở công cụ tải đề…');
-    try { await loadScript('vendor/jszip.min.js'); await loadScript('upload.js'); }
+    try {
+      if (!window.JSZip) { try { await loadScript('vendor/jszip.min.js'); } catch { try { await loadScript('jszip.min.js'); } catch { await loadScript('https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js'); } } }
+      await loadScript('upload.js');
+    }
     catch { app.innerHTML = '<div class="empty">Không tải được công cụ. Kiểm tra đã đưa đủ file upload.js và thư mục vendor lên GitHub.</div>'; return; }
   }
   if (S.page === 'upload') window.renderUpload();

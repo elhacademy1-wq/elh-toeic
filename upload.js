@@ -281,7 +281,12 @@ window.pickDocx = async function (file) {
   app.insertAdjacentHTML('beforeend', `<div class="panel" id="up-reading">${loading('Đang đọc file Word…')}</div>`);
   try {
     UP.parsed = parseDoc(await readDocx(file));
-    if (!UP.target) { const m = file.name.match(/T(?:EST)?\s*-?\s*(\d+).*P(?:ART)?\s*-?\s*(\d)/i); if (m) { const c = S.lessons.find(l => String(l.test) === m[1] && String(l.part) === m[2] && l.ky_nang === (Number(m[2]) <= 4 ? 'Listening' : 'Reading') && l.bo_de === 'ETS 2026'); if (c) UP.target = c.ma_bai; } }
+    // Mỗi file mới: tự chọn bài theo tên file (vd "Test1_Part7"); không đoán được thì bắt chọn lại, tránh ghi nhầm vào bài của file trước
+    if (UP.target !== '__new') {
+      UP.target = '';
+      const m = file.name.match(/T(?:EST)?\s*-?\s*(\d+).*P(?:ART)?\s*-?\s*(\d)/i);
+      if (m) { const c = S.lessons.find(l => String(l.test) === m[1] && String(l.part) === m[2] && l.ky_nang === (Number(m[2]) <= 4 ? 'Listening' : 'Reading') && l.bo_de === 'ETS 2026'); if (c) UP.target = c.ma_bai; }
+    }
   } catch (e) { toast(e.message || 'Không đọc được file.'); }
   renderUpload();
 };
@@ -315,7 +320,7 @@ window.saveUpload = async function () {
     log('Đang ghi câu hỏi vào Sheet…');
     const r = await api('importLesson', { ma_bai: maBai, replace: !!(cur && cur.has_content && UP.replace), lesson: lessonMeta, groups, questions });
     const d = await api('catalog'); S.lessons = d.lessons;
-    UP.busy = false; UP.parsed = null; UP.file = null; UP.log = '';
+    UP.busy = false; UP.parsed = null; UP.file = null; UP.log = ''; UP.target = ''; UP.meta = {};
     app.innerHTML = btn('← Khu giáo viên', "go('teacher')") + `<section class="panel" style="margin-top:12px"><h1 class="title">Đã lưu ${r.saved} câu vào bài ${esc(r.ma_bai)}</h1>
       <p>Bài đang ở trạng thái <b>Sẵn sàng thử</b>: chỉ giáo viên làm được. Làm thử xong, đổi cột trang_thai trong tab Bai thành <b>Đã duyệt</b> để mở cho học viên.</p>
       <div class="row">${btn('Làm thử bài này', `openLesson('${esc(r.ma_bai)}')`, 'primary')}${btn('Tải thêm file khác', "UP.target='';go('upload')")}${btn('Kiểm tra dữ liệu', "go('teacher')")}</div></section>`;
