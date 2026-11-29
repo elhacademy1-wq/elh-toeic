@@ -13,7 +13,7 @@ const PAGES = { home: ['⌂', 'Tổng quan'], bank: ['▤', 'Ngân hàng đề']
 // ---------- Tiện ích ----------
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 function md(s) {
-  return esc(s).replace(/&lt;br\s*\/?&gt;/gi, '<br>').replace(/\n/g, '<br>')
+  return esc(s).replace(/\[\[hinh:([^\]\s]+)\]\]/g, (_, u) => { u = u.replace(/&amp;/g, '&'); const src = /^blob:/.test(u) ? u : (driveImg(u) || safeSrc(u)); return src ? `<img class="q-img" src="${esc(src)}" alt="Hình" onerror="imgFail(this)">` : ''; }).replace(/&lt;br\s*\/?&gt;/gi, '<br>').replace(/\n/g, '<br>')
     .replace(/--\s?(\d{1,3})\s?--/g, '<b class="blank">($1)</b>')
     .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>').replace(/(^|[^*])\*([^*\s][^*]*?)\*(?!\*)/g, '$1<em>$2</em>');
 }
@@ -106,8 +106,8 @@ window.go = function (p) {
 function render() {
   $('#nav').innerHTML = Object.entries(PAGES).filter(([k]) => k !== 'teacher' || isTeacher())
     .map(([k, v]) => btn(`<span>${v[0]}</span>${v[1]}`, `go('${k}')`, S.page === k ? 'active' : '')).join('');
-  $('#crumb').textContent = PAGES[S.page] ? PAGES[S.page][1] : ({ setup: 'Chuẩn bị làm bài', exam: 'Làm bài', result: 'Kết quả', reader: 'Tự học Speaking–Writing' }[S.page] || '');
-  ({ home: renderHome, bank: renderBank, setup: renderSetup, exam: renderExam, result: renderResult, history: renderHistory, sw: renderSW, reader: renderReader, teacher: renderTeacher }[S.page] || renderHome)();
+  $('#crumb').textContent = PAGES[S.page] ? PAGES[S.page][1] : ({ upload: 'Tải đề từ file Word', setup: 'Chuẩn bị làm bài', exam: 'Làm bài', result: 'Kết quả', reader: 'Tự học Speaking–Writing' }[S.page] || '');
+  ({ upload: openUploader, home: renderHome, bank: renderBank, setup: renderSetup, exam: renderExam, result: renderResult, history: renderHistory, sw: renderSW, reader: renderReader, teacher: renderTeacher }[S.page] || renderHome)();
 }
 
 // ---------- Trang chủ ----------
@@ -207,7 +207,7 @@ function renderQuestion() {
   const g = q.ma_nhom ? l.groups.find(x => x.ma_nhom === q.ma_nhom) : null;
   const groupHtml = g && (g.noi_dung || g.hinh_web || g.hinh_drive) ? `<section class="panel passage">${img(g.hinh_web, g.hinh_drive)}${g.noi_dung && !l.audio ? md(g.noi_dung) : ''}</section>` : '';
   const chosen = ex.answers[q.so_cau];
-  const qHtml = `<section class="panel"><div class="row between"><span class="chip">Câu ${esc(q.so_cau)} · ${i + 1}/${n}</span>${btn(ex.marks[q.so_cau] ? 'Bỏ đánh dấu' : 'Đánh dấu xem lại', 'flagQ()', ex.marks[q.so_cau] ? 'marked' : '')}</div>
+  const qHtml = `<section class="panel"><div class="row between"><span class="chip">${q.part ? 'Part ' + esc(q.part) + ' · ' : ''}Câu ${esc(q.so_cau)} · ${i + 1}/${n}</span>${btn(ex.marks[q.so_cau] ? 'Bỏ đánh dấu' : 'Đánh dấu xem lại', 'flagQ()', ex.marks[q.so_cau] ? 'marked' : '')}</div>
     ${img(q.hinh_web, q.hinh_drive)}${q.cau_hoi ? `<div class="q-text">${md(q.cau_hoi)}</div>` : ''}
     <div class="options">${q.options.map(o => `<button aria-pressed="${chosen === o.key}" class="${chosen === o.key ? 'active' : ''}" onclick="choose('${o.key}')"><strong>${o.key}.</strong> ${md(o.text)}</button>`).join('')}</div>
     <div class="row between"><button ${i === 0 ? 'disabled' : ''} onclick="jump(${i - 1})">Câu trước</button><button ${i === n - 1 ? 'disabled' : ''} onclick="jump(${i + 1})">Câu tiếp theo</button></div></section>`;
@@ -333,8 +333,8 @@ function renderResult() {
     const general = q.giai_thich_chung ? `<div class="general">${q.giai_thich_chung.split(' | ').map(md).join('<br>')}</div>` : '';
     const tr = q.transcript ? `<div class="transcript"><b>Transcript</b><br>${md(q.transcript)}</div>` : '';
     const rep = l.audio && q.audio_bat_dau != null ? btn('▶ Nghe lại câu này', `replay(${q.audio_bat_dau},${q.audio_ket_thuc || 'null'})`) : '';
-    const teacher = isTeacher() ? `${q.nghi_van ? `<div class="flag"><b>Nghi vấn:</b> ${md(q.nghi_van)}</div>` : ''}<p class="meta">Lời giải: ${esc(q.nguon_loi_giai || 'chưa ghi nguồn')}${q.chu_de ? ' · Chủ đề: ' + esc(q.chu_de) : ''}</p>` : '';
-    return gHtml + `<article class="panel review" id="q${esc(q.so_cau)}"><div class="row between"><strong>Câu ${esc(q.so_cau)}</strong>${badge}</div>
+    const teacher = (isTeacher() && q.nghi_van ? `<div class="flag"><b>Nghi vấn:</b> ${md(q.nghi_van)}</div>` : '') + (q.chu_de ? `<p class="meta">Chủ đề: ${esc(q.chu_de)}</p>` : '');
+    return gHtml + `<article class="panel review" id="q${esc(q.so_cau)}"><div class="row between"><strong>${q.part ? 'Part ' + esc(q.part) + ' · ' : ''}Câu ${esc(q.so_cau)}</strong>${badge}</div>
       ${img(q.hinh_web, q.hinh_drive)}${q.cau_hoi ? `<div class="q-text">${md(q.cau_hoi)}</div>` : ''}${!q.da_chon ? '<p class="meta">Bạn chưa chọn đáp án.</p>' : ''}${opts}${general}${tr}${rep}${teacher}</article>`;
   }).join('');
   const vids = l.videos || [];
@@ -435,7 +435,7 @@ async function renderTeacher() {
       ${lesson && lesson.playable ? `<div class="row" style="margin-top:8px">${btn('Làm thử', `openLesson('${esc(l.ma_bai)}')`, 'primary')}</div>` : ''}</article>`;
   };
   app.innerHTML = `<h1 class="title">Khu giáo viên</h1><div class="meta">Kiểm tra lúc ${esc(c.checked_at)} · dữ liệu đọc trực tiếp từ Google Sheet</div>
-    <div class="row" style="margin:12px 0"><span class="chip bad">${nErr} lỗi chặn bài</span><span class="chip warn">${nWarn} cần sửa</span><span class="chip">${c.flagged.length} câu nghi vấn</span>${btn('Kiểm tra lại', 'reloadCatalog()')}</div>
+    <div class="row" style="margin:12px 0"><span class="chip bad">${nErr} lỗi chặn bài</span><span class="chip warn">${nWarn} cần sửa</span><span class="chip">${c.flagged.length} câu nghi vấn</span>${btn('Kiểm tra lại', 'reloadCatalog()')}${btn('⇪ Tải đề từ file Word', "go('upload')", 'primary')}</div>
     <p class="meta">"Lỗi" làm bài bị khóa với mọi người cho tới khi sửa. Học viên chỉ thấy bài "Đã duyệt"; bài "Sẵn sàng thử" chỉ giáo viên làm thử được.</p>
     <h2>Bài đã có nội dung</h2><div class="grid">${withContent.map(block).join('') || '<div class="empty">Chưa có bài nào có câu hỏi.</div>'}</div>
     ${c.flagged.length ? `<h2>Câu nghi vấn chờ duyệt</h2><div class="panel">${c.flagged.map(x => `<div class="issue warn"><b>${esc(x.ma_bai)} · Câu ${esc(x.so_cau)}:</b> ${esc(x.nghi_van)}</div>`).join('')}</div>` : ''}
@@ -451,3 +451,15 @@ window.addEventListener('beforeunload', () => { if (S.exam) saveExam(); });
   if (saved && saved.token && saved.exp > Date.now() + 60000) { S.token = saved.token; boot(); }
   else { store.set('elh-token', null); showGate(); }
 })();
+
+// ---------- Tải đề từ Word (nạp khi cần) ----------
+function loadScript(src) { return new Promise((res, rej) => { if (document.querySelector(`script[src="${src}"]`)) return res(); const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = rej; document.head.appendChild(s); }); }
+async function openUploader() {
+  if (!isTeacher()) { go('home'); return; }
+  if (!window.renderUpload || !window.JSZip) {
+    app.innerHTML = loading('Đang mở công cụ tải đề…');
+    try { await loadScript('vendor/jszip.min.js'); await loadScript('upload.js'); }
+    catch { app.innerHTML = '<div class="empty">Không tải được công cụ. Kiểm tra đã đưa đủ file upload.js và thư mục vendor lên GitHub.</div>'; return; }
+  }
+  if (S.page === 'upload') window.renderUpload();
+}
