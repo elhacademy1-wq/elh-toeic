@@ -1,11 +1,11 @@
-/* ELH TOEIC Practice – giao diện (bản 1.0). Không chứa đề hay đáp án: mọi nội dung lấy từ Sheet qua Apps Script. */
+/* ELH TOEIC Practice – giao diện (bản 03/12/2026). Không chứa đề hay đáp án: mọi nội dung lấy từ Sheet qua Apps Script. */
 'use strict';
 const CFG = window.ELH_CONFIG || {};
 const $ = s => document.querySelector(s);
 const app = $('#app');
 const S = {
   token: null, user: null, lessons: [], library: null, page: 'home',
-  f: { bo_de: '', test: '', ky_nang: '', part: '' }, swTab: 'Speaking',
+  f: { bo_de: '', test: '', ky_nang: '', tt: '' }, open: {}, swTab: 'Speaking',
   pending: null, exam: null, result: null, showAll: false, readerDoc: null, readerFile: 0, check: null
 };
 const PAGES = { home: ['⌂', 'Tổng quan'], bank: ['▤', 'Ngân hàng đề'], sw: ['▧', 'Tự học Speaking–Writing'], history: ['◷', 'Lịch sử làm bài'], teacher: ['▦', 'Khu giáo viên'] };
@@ -131,9 +131,25 @@ function card(l) {
   if (l.videos && l.videos.length) chips.push('<span class="chip ok">Có video chữa</span>');
   if (isTeacher() && l.trang_thai !== 'Đã duyệt') chips.push(`<span class="chip gray">${esc(l.trang_thai)}</span>`);
   if (isTeacher() && l.serious) chips.push('<span class="chip bad">Lỗi dữ liệu</span>');
+  if (l.chi_hoc_vien_elh) chips.push('<span class="chip warn">🔒 Học viên ELH</span>');
   const mins = l.thoi_luong_phut ? ` · ${l.thoi_luong_phut} phút ${l.thoi_luong_chinh_thuc ? '' : '(luyện tập)'}` : '';
-  const action = l.playable ? btn('Làm bài', `openLesson('${esc(l.ma_bai)}')`, 'primary') : '<span class="meta">Đang bổ sung</span>';
-  return `<article class="card"><div>${chips.join('')}</div><h3>${esc(l.ten_bai)}</h3><p class="meta">${l.so_cau || '?'} câu${mins}</p><div class="row">${action}</div></article>`;
+  return `<article class="card"><div>${chips.join('')}${doneChip(l)}</div><h3>${esc(l.ten_bai)}</h3><p class="meta">${l.so_cau || '?'} câu${mins}</p><div class="row">${lessonAction(l)}</div></article>`;
+}
+function doneChip(l) {
+  const d = l.da_lam;
+  if (!d) return '<span class="chip gray">Chưa làm</span>';
+  return `<span class="chip ok" title="Lần gần nhất: ${esc(d.gan_nhat)}">✓ Đã làm ${d.lan} lần · cao nhất ${d.tot_nhat}/${d.tong}</span>`;
+}
+function lessonAction(l) {
+  if (l.locked) return `<span class="meta">Dành riêng cho học viên ELH</span>`;
+  if (!l.playable) return '<span class="meta">Đang bổ sung</span>';
+  return btn(l.da_lam ? 'Làm lại' : 'Làm bài', `openLesson('${esc(l.ma_bai)}')`, l.da_lam ? '' : 'primary') +
+    (l.da_lam && l.da_lam.ma_lan_lam ? btn('Xem kết quả gần nhất', `openReview('${esc(l.da_lam.ma_lan_lam)}')`) : '');
+}
+// Part kế tiếp cùng bộ đề + Test + kỹ năng (Part 5 → 6 → 7)
+function nextPart(l) {
+  if (!/^\d+$/.test(String(l.part))) return null;
+  return S.lessons.find(x => x.bo_de === l.bo_de && String(x.test) === String(l.test) && x.ky_nang === l.ky_nang && String(x.part) === String(Number(l.part) + 1)) || null;
 }
 window.setF = (k, v) => { S.f[k] = v; render(); };
 function sel(label, key, opts, fmt = x => x) {
@@ -141,16 +157,36 @@ function sel(label, key, opts, fmt = x => x) {
 }
 function renderBank() {
   const f = S.f;
-  const list = S.lessons.filter(l => (!f.bo_de || l.bo_de === f.bo_de) && (!f.test || String(l.test) === f.test) && (!f.ky_nang || l.ky_nang === f.ky_nang) && (!f.part || String(l.part) === f.part));
-  const groups = {};
-  list.forEach(l => { const k = l.bo_de + ' · Test ' + l.test; (groups[k] = groups[k] || []).push(l); });
-  const order = (a, b) => (a.ky_nang === b.ky_nang ? 0 : a.ky_nang === 'Listening' ? -1 : 1) || String(a.part).localeCompare(String(b.part), 'vi', { numeric: true });
-  const sortedKeys = Object.keys(groups).sort((a, b) => a.localeCompare(b, 'vi', { numeric: true }));
-  app.innerHTML = `<h1 class="title">Ngân hàng đề</h1><div class="meta">Bộ đề → Test → Kỹ năng → Part</div>
-    <div class="filters">${sel('Bộ đề', 'bo_de', uniq('bo_de'))}${sel('Test', 'test', uniq('test'), x => 'Test ' + x)}${sel('Kỹ năng', 'ky_nang', uniq('ky_nang'))}${sel('Part', 'part', uniq('part'), partLabel)}
-    ${Object.values(f).some(Boolean) ? btn('Bỏ lọc', "S.f={bo_de:'',test:'',ky_nang:'',part:''};render()") : ''}</div>
-    <p class="meta">${list.length} bài · ${list.filter(l => l.playable).length} bài làm được</p>
-    ${sortedKeys.map(k => `<h3 class="group-h">${esc(k)}</h3><div class="grid">${groups[k].sort(order).map(card).join('')}</div>`).join('') || '<div class="empty">Không có bài theo bộ lọc này.</div>'}`;
+  const list = S.lessons.filter(l => (!f.bo_de || l.bo_de === f.bo_de) && (!f.test || String(l.test) === f.test) && (!f.ky_nang || l.ky_nang === f.ky_nang) &&
+    (!f.tt || (f.tt === 'done' ? !!l.da_lam : !l.da_lam)));
+  const tests = {};
+  list.forEach(l => { const k = l.bo_de + '|' + l.test; (tests[k] = tests[k] || { bo_de: l.bo_de, test: l.test, items: [] }).items.push(l); });
+  const keys = Object.keys(tests).sort((a, b) => a.localeCompare(b, 'vi', { numeric: true }));
+  const partOrder = p => String(p).toLowerCase() === 'full' ? 99 : Number(p) || 50;
+  const row = l => {
+    const full = String(l.part).toLowerCase() === 'full';
+    const name = full ? `${esc(l.ky_nang)} đầy đủ <span class="meta">(Part ${l.ky_nang === 'Listening' ? '1–4' : '5–7'} liên tiếp)</span>` : `Part ${esc(l.part)}`;
+    const mins = l.thoi_luong_phut ? ` · ${l.thoi_luong_phut} phút` : '';
+    return `<div class="prow ${full ? 'full' : ''}"><div><b>${name}</b>${l.chi_hoc_vien_elh ? ' <span class="chip warn">🔒 Học viên ELH</span>' : ''}${isTeacher() && l.trang_thai !== 'Đã duyệt' ? ` <span class="chip gray">${esc(l.trang_thai)}</span>` : ''}${isTeacher() && l.serious ? ' <span class="chip bad">Lỗi dữ liệu</span>' : ''}
+      <div class="meta">${l.so_cau || '?'} câu${mins}${l.videos && l.videos.length ? ' · có video chữa' : ''}</div></div><div>${l.playable || l.da_lam ? doneChip(l) : ''}</div><div class="row">${lessonAction(l)}</div></div>`;
+  };
+  const block = k => {
+    const t = tests[k], open = S.f.bo_de || S.f.test || S.open[k] ? 'open' : '';
+    const done = t.items.filter(l => l.da_lam).length;
+    const skills = ['Listening', 'Reading'].concat([...new Set(t.items.map(l => l.ky_nang))].filter(x => !['Listening', 'Reading'].includes(x)));
+    const body = skills.map(sk => {
+      const ls = t.items.filter(l => l.ky_nang === sk).sort((a, b) => partOrder(a.part) - partOrder(b.part));
+      return ls.length ? `<div class="skill"><h4>${esc(sk)}</h4>${ls.map(row).join('')}</div>` : '';
+    }).join('');
+    return `<details class="panel test-acc" ${open} ontoggle="S.open['${esc(k)}']=this.open"><summary><span><b>${esc(t.bo_de)} · Test ${esc(t.test)}</b><span class="meta"> · ${t.items.length} bài</span></span>
+      <span class="chip ${done ? 'ok' : 'gray'}">Đã làm ${done}/${t.items.length}</span></summary>${body}</details>`;
+  };
+  const tt = `<label class="meta">Tình trạng<select onchange="setF('tt',this.value)"><option value="">Tất cả</option><option value="done" ${f.tt === 'done' ? 'selected' : ''}>Đã làm</option><option value="todo" ${f.tt === 'todo' ? 'selected' : ''}>Chưa làm</option></select></label>`;
+  app.innerHTML = `<h1 class="title">Ngân hàng đề</h1><div class="meta">Bấm vào một Test để mở các Part. Có thể luyện riêng từng Part hoặc làm cả phần ${'Reading'} liên tiếp.</div>
+    <div class="filters">${sel('Bộ đề', 'bo_de', uniq('bo_de'))}${sel('Test', 'test', uniq('test'), x => 'Test ' + x)}${sel('Kỹ năng', 'ky_nang', uniq('ky_nang'))}${tt}
+    ${Object.values(f).some(Boolean) ? btn('Bỏ lọc', "S.f={bo_de:'',test:'',ky_nang:'',tt:''};render()") : ''}</div>
+    <p class="meta">${keys.length} Test · ${list.filter(l => l.playable).length} bài làm được · bạn đã làm ${S.lessons.filter(l => l.da_lam).length} bài</p>
+    ${keys.map(block).join('') || '<div class="empty">Không có bài theo bộ lọc này.</div>'}`;
 }
 
 // ---------- Chuẩn bị làm bài ----------
@@ -168,18 +204,16 @@ function renderSetup() {
   const l = S.pending;
   if (!l) { app.innerHTML = loading('Đang mở bài…'); return; }
   const sec = suggestedSeconds(l);
-  const label = l.thoi_luong_chinh_thuc && l.thoi_luong_phut ? 'thời lượng chính thức' : (l.thoi_luong_phut ? 'thời lượng luyện tập' : 'thời lượng luyện tập do web đề xuất');
-  const timedText = l.audio && !sec ? 'Bấm giờ: audio phát một lần, không dừng, không tua; bài tự nộp sau khi audio kết thúc.'
-    : `Bấm giờ: ${Math.round(sec / 60)} phút (${label}), tự nộp khi hết giờ.${l.audio ? ' Audio phát một lần, không dừng, không tua.' : ''}`;
   app.innerHTML = `<section class="panel" style="max-width:760px">
     <h1 class="title">${esc(l.ten_bai)}</h1><div class="meta">${esc(l.ky_nang)} · ${esc(partLabel(l.part))} · ${l.questions.length} câu</div>
     ${l.demo ? '<p class="chip warn">Bài demo – dữ liệu thử của hệ thống</p>' : ''}
     ${isTeacher() && l.trang_thai !== 'Đã duyệt' ? `<p class="flag">Bài đang ở trạng thái <b>${esc(l.trang_thai)}</b>: chỉ giáo viên thấy. Học viên chưa làm được.</p>` : ''}
-    <p><b>Luyện tập:</b> không giới hạn thời gian${l.audio ? '; được dừng, tua và đổi tốc độ audio' : ''}.<br><b>${timedText}</b></p>
+    <p>Web tự đếm thời gian làm bài${sec ? ` (thời lượng gợi ý: ${Math.round(sec / 60)} phút)` : ''}. Không giới hạn thời gian${l.audio ? '; được dừng, tua và đổi tốc độ audio' : ''}.</p>
+    ${partsOf(l).length > 1 ? `<p class="meta">Bài gồm ${partsOf(l).map(p => 'Part ' + p).join(', ')} làm liên tiếp. Hết mỗi Part có nút chuyển sang Part sau.</p>` : ''}
     <p class="meta">Đáp án, lời giải${l.audio ? ', transcript' : ''} và video chữa chỉ hiện sau khi nộp bài. Bài đang làm được lưu trên trình duyệt này.</p>
     ${S.exam && S.exam.lesson.ma_bai !== l.ma_bai ? `<p class="flag">Bạn còn bài <b>${esc(S.exam.lesson.ten_bai)}</b> chưa nộp. Bắt đầu bài này sẽ bỏ bài đó.</p>` : ''}
     ${S.exam && S.exam.lesson.ma_bai === l.ma_bai ? `<p class="flag">Bạn đang làm dở bài này.</p>${btn('Làm tiếp', "go('exam')", 'primary')} ` : ''}
-    <div class="row" style="margin-top:12px">${btn('Luyện tập', 'startExam(false)', S.exam && S.exam.lesson.ma_bai === l.ma_bai ? '' : 'primary')}${btn('Bấm giờ', 'startExam(true)')}${btn('Quay lại', "go('bank')")}</div></section>`;
+    <div class="row" style="margin-top:12px">${btn(S.exam && S.exam.lesson.ma_bai === l.ma_bai ? 'Làm lại từ đầu' : 'Bắt đầu làm bài', 'startExam(false)', S.exam && S.exam.lesson.ma_bai === l.ma_bai ? '' : 'primary')}${btn('Quay lại', "go('bank')")}</div></section>`;
 }
 window.startExam = function (timed) {
   const l = S.pending, sec = suggestedSeconds(l);
@@ -187,6 +221,7 @@ window.startExam = function (timed) {
   saveExam(); go('exam');
 };
 const saveExam = () => store.set(examKey(), S.exam);
+const partsOf = l => [...new Set(l.questions.map(q => String(q.part || '')).filter(Boolean))];
 
 // ---------- Làm bài ----------
 function renderExam() {
@@ -196,6 +231,7 @@ function renderExam() {
   const l = ex.lesson;
   app.innerHTML = `<section class="panel exam-top"><div><div class="meta">${ex.timed ? 'Bấm giờ' : 'Luyện tập'}${l.demo ? ' · Bài demo' : ''}</div><strong>${esc(l.ten_bai)}</strong></div>
     <div class="row"><span class="timer" id="time"></span>${btn('Nộp bài', 'askSubmit()', 'primary')}</div>
+    ${partsOf(l).length > 1 ? '<div class="row part-tabs" id="part-tabs" style="width:100%"></div>' : ''}
     ${l.audio ? `<div class="audio-bar" style="width:100%"><div class="yt-wrap"><div id="yt"></div>${ex.timed ? '<div class="yt-shield"></div>' : ''}</div><div id="audio-ctl" class="row"></div></div>` : ''}</section>
     <div class="exam"><div id="ex-main"></div><details class="panel palette-wrap" id="ex-pal" ${innerWidth > 900 ? 'open' : ''}><summary>Danh sách câu</summary><div id="ex-pal-body"></div></details></div>`;
   renderQuestion();
@@ -210,12 +246,23 @@ function renderQuestion() {
   const qHtml = `<section class="panel"><div class="row between"><span class="chip">${q.part ? 'Part ' + esc(q.part) + ' · ' : ''}Câu ${esc(q.so_cau)} · ${i + 1}/${n}</span>${btn(ex.marks[q.so_cau] ? 'Bỏ đánh dấu' : 'Đánh dấu xem lại', 'flagQ()', ex.marks[q.so_cau] ? 'marked' : '')}</div>
     ${img(q.hinh_web, q.hinh_drive)}${q.cau_hoi ? `<div class="q-text">${md(q.cau_hoi)}</div>` : ''}
     <div class="options">${q.options.map(o => `<button aria-pressed="${chosen === o.key}" class="${chosen === o.key ? 'active' : ''}" onclick="choose('${o.key}')"><strong>${o.key}.</strong> ${md(o.text)}</button>`).join('')}</div>
-    <div class="row between"><button ${i === 0 ? 'disabled' : ''} onclick="jump(${i - 1})">Câu trước</button><button ${i === n - 1 ? 'disabled' : ''} onclick="jump(${i + 1})">Câu tiếp theo</button></div></section>`;
+    <div class="row between"><button ${i === 0 ? 'disabled' : ''} onclick="jump(${i - 1})">Câu trước</button>${nextBtn(l, i)}</div></section>`;
   $('#ex-main').innerHTML = groupHtml && innerWidth > 900 && !l.audio ? `<div class="split">${groupHtml}${qHtml}</div>` : groupHtml + (groupHtml ? '<div style="height:12px"></div>' : '') + qHtml;
   const done = Object.keys(ex.answers).length, marked = Object.values(ex.marks).filter(Boolean).length;
-  $('#ex-pal-body').innerHTML = `<div class="palette">${l.questions.map((x, j) => btn(esc(x.so_cau), `jump(${j})`, [ex.answers[x.so_cau] ? 'done' : '', ex.marks[x.so_cau] ? 'marked' : '', i === j ? 'current' : ''].join(' '), `aria-label="Câu ${esc(x.so_cau)}"`)).join('')}</div>
+  const parts = partsOf(l), cell = (x, j) => btn(esc(x.so_cau), `jump(${j})`, [ex.answers[x.so_cau] ? 'done' : '', ex.marks[x.so_cau] ? 'marked' : '', i === j ? 'current' : ''].join(' '), `aria-label="Câu ${esc(x.so_cau)}"`);
+  const tabs = $('#part-tabs');
+  if (tabs) tabs.innerHTML = parts.map(p => { const j = l.questions.findIndex(x => String(x.part) === p), qn = l.questions.filter(x => String(x.part) === p);
+    return btn(`Part ${esc(p)} <span class="meta">${qn.filter(x => ex.answers[x.so_cau]).length}/${qn.length}</span>`, `jump(${j})`, String(q.part) === p ? 'active' : ''); }).join('');
+  $('#ex-pal-body').innerHTML = (parts.length > 1 ? parts.map(p => `<div class="meta pal-h">Part ${esc(p)}</div><div class="palette">${l.questions.map((x, j) => String(x.part) === p ? cell(x, j) : '').join('')}</div>`).join('')
+    : `<div class="palette">${l.questions.map(cell).join('')}</div>`) + `
     <div class="meta">${done}/${n} đã làm · ${marked} đánh dấu</div>
     <div class="legend meta" style="margin-top:8px"><span><i style="outline:2px solid #0a4a76"></i>Câu đang làm</span><span><i style="background:#e4f7fc;border-color:#4fc8ee"></i>Đã làm</span><span><i></i>Chưa làm</span><span><i style="box-shadow:inset 0 -4px #de9422"></i>Đánh dấu xem lại</span></div>`;
+}
+function nextBtn(l, i) {
+  const n = l.questions.length, q = l.questions[i], nx = l.questions[i + 1];
+  if (i === n - 1) return btn('Nộp bài', 'askSubmit()', 'primary');
+  if (nx && q.part && nx.part && String(nx.part) !== String(q.part)) return btn(`Hết Part ${esc(q.part)} · Chuyển sang Part ${esc(nx.part)} →`, `jump(${i + 1})`, 'primary');
+  return `<button onclick="jump(${i + 1})">Câu tiếp theo</button>`;
 }
 window.choose = k => { const q = S.exam.lesson.questions[S.exam.index]; S.exam.answers[q.so_cau] = k; saveExam(); renderQuestion(); };
 window.flagQ = () => { const q = S.exam.lesson.questions[S.exam.index]; S.exam.marks[q.so_cau] = !S.exam.marks[q.so_cau]; saveExam(); renderQuestion(); };
@@ -242,6 +289,7 @@ window.submitExam = async function (auto) {
   try {
     const d = await api('submit', { ma_bai: ex.lesson.ma_bai, answers: ex.answers, che_do: ex.timed ? 'timed' : 'practice', thoi_gian_lam_giay: (Date.now() - ex.startedAt) / 1000 });
     S.exam = null; saveExam(); S.result = d.result; S.showAll = false; go('result');
+    api('catalog').then(c => { S.lessons = c.lessons; if (S.page === 'result') drawNextLinks(); }).catch(() => { });
   } catch (e) {
     const s = $('#sending'); if (s) s.innerHTML = `<p class="flag">Chưa nộp được: ${esc(e.message)} Bài làm vẫn được giữ.</p>${btn('Thử nộp lại', 'submitExam(false)', 'primary')}`;
   } finally { submitting = false; }
@@ -338,8 +386,8 @@ function renderResult() {
     const general = q.giai_thich_chung ? `<div class="general">${q.giai_thich_chung.split(' | ').map(md).join('<br>')}</div>` : '';
     const tr = q.transcript ? `<div class="transcript"><b>Transcript</b><br>${md(q.transcript)}</div>` : '';
     const rep = l.audio && q.audio_bat_dau != null ? btn('▶ Nghe lại câu này', `replay(${q.audio_bat_dau},${q.audio_ket_thuc || 'null'})`) : '';
-    const teacher = (isTeacher() && q.nghi_van ? `<div class="flag"><b>Nghi vấn:</b> ${md(q.nghi_van)}</div>` : '') + (q.chu_de ? `<p class="meta">Chủ đề: ${esc(q.chu_de)}</p>` : '');
-    return gHtml + `<article class="panel review" id="q${esc(q.so_cau)}"><div class="row between"><strong>${q.part ? 'Part ' + esc(q.part) + ' · ' : ''}Câu ${esc(q.so_cau)}</strong>${badge}</div>
+    const teacher = (isTeacher() && q.nghi_van ? `<div class="flag"><b>Nghi vấn:</b> ${md(q.nghi_van)}</div>` : '');
+    return gHtml + `<article class="panel review" id="q${esc(q.so_cau)}"><div class="row between"><strong>${q.part ? 'Part ' + esc(q.part) + ' · ' : ''}Câu ${esc(q.so_cau)}${q.dang ? ` <span class="chip">${esc(dangName(r, q.dang))}</span>` : ''}</strong>${badge}</div>
       ${img(q.hinh_web, q.hinh_drive)}${q.cau_hoi ? `<div class="q-text">${md(q.cau_hoi)}</div>` : ''}${!q.da_chon ? '<p class="meta">Bạn chưa chọn đáp án.</p>' : ''}${opts}${general}${tr}${rep}${teacher}</article>`;
   }).join('');
   const vids = l.videos || [];
@@ -349,14 +397,63 @@ function renderResult() {
     ${sc.diem_quy_doi != null ? `<div class="scaled"><b>Điểm ${esc(l.ky_nang)} quy đổi: ${sc.diem_quy_doi}/495</b><br><span class="meta">Điểm ước tính, mang tính tham khảo.</span></div>` : ''}
     ${vids.length ? `<p class="meta" style="margin-top:10px">Có video ELH chữa bài ở cuối trang. <a href="#videos" onclick="document.getElementById('videos').scrollIntoView({behavior:'smooth'});return false">Xuống video ↓</a></p>` : ''}
     ${l.audio ? '<div class="audio-bar"><div class="yt-wrap" id="rv-wrap" hidden><div id="yt-review"></div></div></div>' : ''}</section>
-    <div class="row" style="margin-top:14px">${btn('Câu sai và bỏ trống', 'S.showAll=false;render()', S.showAll ? '' : 'active')}${btn('Xem tất cả câu', 'S.showAll=true;render()', S.showAll ? 'active' : '')}</div>
-    <div class="qnums">${qs.filter(q => S.showAll || q.st !== 'right').map(q => btn(esc(q.so_cau), `toQ('${esc(q.so_cau)}')`, q.st === 'right' ? 'c' : q.st === 'wrong' ? 'w' : '')).join('')}</div>
+    ${diagnosis(r, qs)}
+    <div id="next-links"></div>
+    <section class="panel" style="margin-top:14px"><div class="row between"><b>Bảng câu hỏi</b><div class="legend meta"><span><i class="lg-c"></i>Đúng</span><span><i class="lg-w"></i>Sai</span><span><i></i>Bỏ trống</span></div></div>
+    <div class="qnums">${qs.map(q => btn(esc(q.so_cau), `toQ('${esc(q.so_cau)}')`, q.st === 'right' ? 'c' : q.st === 'wrong' ? 'w' : 'b', `title="Câu ${esc(q.so_cau)}: ${q.st === 'right' ? 'đúng' : q.st === 'wrong' ? 'sai' : 'bỏ trống'}"`)).join('')}</div>
+    <p class="meta" style="margin:0">Bấm vào số câu để xem lời giải câu đó.</p></section>
+    <div class="row" style="margin-top:14px">${btn('Chỉ câu sai và bỏ trống', 'S.showAll=false;render()', S.showAll ? '' : 'active')}${btn('Xem tất cả câu', 'S.showAll=true;render()', S.showAll ? 'active' : '')}</div>
     ${items || '<div class="empty">Bạn đã trả lời đúng tất cả các câu. Bấm "Xem tất cả câu" để đọc lời giải.</div>'}
     <section class="panel videos" id="videos"><h2 style="margin-top:0">Video ELH chữa bài</h2>
     ${vids.length ? vids.map(v => `<a class="btn primary" href="${esc(v.url)}" target="_blank" rel="noopener noreferrer">▶ ${esc(v.label)} – mở trên YouTube</a>`).join('') : '<p class="meta">Bài này chưa có video chữa.</p>'}</section>
     <div class="row" style="margin-top:16px">${btn('Làm lại bài này', `openLesson('${esc(l.ma_bai)}')`)}${btn('Về ngân hàng đề', "go('bank')")}</div>`;
+  drawNextLinks();
 }
-window.toQ = n => { const el = document.getElementById('q' + n); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
+function drawNextLinks() {
+  const box = $('#next-links'), r = S.result; if (!box || !r) return;
+  const cur = S.lessons.find(x => x.ma_bai === r.lesson.ma_bai) || r.lesson, nx = nextPart(cur);
+  const full = S.lessons.find(x => x.bo_de === cur.bo_de && String(x.test) === String(cur.test) && x.ky_nang === cur.ky_nang && String(x.part).toLowerCase() === 'full');
+  const links = [];
+  if (nx && nx.playable) links.push(btn(`Làm tiếp Part ${esc(nx.part)} →`, `openLesson('${esc(nx.ma_bai)}')`, 'primary'));
+  if (full && full.playable && full.ma_bai !== cur.ma_bai) links.push(btn(`Làm ${esc(cur.ky_nang)} đầy đủ (cả ${full.so_cau} câu)`, `openLesson('${esc(full.ma_bai)}')`));
+  box.innerHTML = links.length ? `<div class="row" style="margin-top:12px">${links.join('')}</div>` : '';
+}
+window.toQ = n => {
+  let el = document.getElementById('q' + n);
+  if (!el && !S.showAll) { S.showAll = true; render(); el = document.getElementById('q' + n); }
+  if (el) { el.scrollIntoView({ behavior: 'smooth', block: 'start' }); el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 1600); }
+};
+
+// ---------- Nhận xét theo dạng câu ----------
+const nk = s => String(s || '').trim().toLowerCase().normalize('NFC');
+function dangName(r, d) { const g = r.goi_y || {}; return (g.ten_dang && g.ten_dang[nk(d)]) || d; }
+function diagnosis(r, qs) {
+  const g = r.goi_y || { videos: [] }, stats = {};
+  qs.forEach(q => { if (!q.dang) return; const k = nk(q.dang); const s = stats[k] || (stats[k] = { key: q.dang, tong: 0, dung: 0, sai: [] }); s.tong++; if (q.st === 'right') s.dung++; else s.sai.push(q.so_cau); });
+  const all = Object.values(stats).map(s => ({ ...s, pct: s.dung / s.tong, ten: dangName(r, s.key), nhom: (g.nhom || {})[nk(s.key)] || '' }));
+  if (!all.length) return '';
+  all.sort((a, b) => a.pct - b.pct || b.tong - a.tong);
+  let weak = all.filter(s => s.tong >= 2 && s.pct < 0.6).slice(0, 5);
+  if (!weak.length) weak = all.filter(s => s.sai.length).slice(0, 2);
+  const strong = all.filter(s => s.tong >= 3 && s.pct >= 0.8);
+  const vids = k => g.videos.filter(v => nk(v.dang) === nk(k));
+  const reg = g.link_dang_ky ? `<a class="btn primary" href="${esc(g.link_dang_ky)}" target="_blank" rel="noopener noreferrer">Đăng ký khóa học ELH</a>` : '<span class="meta">Liên hệ ELH để đăng ký khóa học.</span>';
+  let anyLocked = false;
+  const weakHtml = weak.map(s => {
+    const vs = vids(s.key).map(v => {
+      if (v.khoa) { anyLocked = true; return `<span class="btn locked" title="Dành cho học viên ELH">🔒 ${esc(v.tieu_de)}</span>`; }
+      return `<a class="btn" href="${esc(v.link)}" target="_blank" rel="noopener noreferrer">▶ ${esc(v.tieu_de)}</a>`;
+    }).join('');
+    return `<div class="weak"><div><b>${esc(s.ten)}</b>${s.nhom && s.nhom !== s.ten ? ` <span class="meta">· ${esc(s.nhom)}</span>` : ''} <span class="chip bad">${s.dung}/${s.tong} đúng</span>
+      <div class="meta">Câu cần xem lại: ${s.sai.map(n => `<a href="#q${esc(n)}" onclick="toQ('${esc(n)}');return false">${esc(n)}</a>`).join(', ')}</div></div>${vs ? `<div class="row">${vs}</div>` : ''}</div>`;
+  }).join('');
+  const groups = [...new Set(weak.map(s => s.nhom).filter(Boolean))];
+  const head = weak.length ? `Bạn đang yếu ở ${groups.length ? 'phần <b>' + groups.map(esc).join(', ') + '</b>, cụ thể là' : ''} các dạng: ${weak.map(s => `<b>${esc(s.ten)}</b>`).join(', ')}.` : 'Bạn làm tốt tất cả các dạng câu trong bài này.';
+  const bar = s => `<div class="drow"><span>${esc(s.ten)}</span><span class="dbar"><i style="width:${Math.round(s.pct * 100)}%" class="${s.pct >= 0.8 ? 'hi' : s.pct >= 0.6 ? 'mid' : 'lo'}"></i></span><span class="meta">${s.dung}/${s.tong}</span></div>`;
+  return `<section class="panel diag" style="margin-top:14px"><h2 style="margin-top:0">Nhận xét sau bài làm</h2><p>${head}${strong.length ? ` Làm tốt: ${strong.map(s => esc(s.ten)).join(', ')}.` : ''}</p>
+    ${weakHtml}${anyLocked && !g.elh ? `<div class="flag">Video ôn tập theo dạng câu dành riêng cho học viên ELH. ${reg}</div>` : ''}
+    <details><summary class="meta">Kết quả theo từng dạng câu (${all.length} dạng)</summary>${all.map(bar).join('')}</details></section>`;
+}
 window.replay = async (start, end) => {
   const a = S.result.lesson.audio; if (!a) return;
   $('#rv-wrap').hidden = false;
