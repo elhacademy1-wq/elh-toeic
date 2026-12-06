@@ -317,8 +317,39 @@ function loadYT() {
   return ytReady;
 }
 function destroyPlayer() { if (player && player.destroy) { try { player.destroy(); } catch { } } player = null; }
+// File mp3 (ví dụ audio/Practice1_Part1.mp3 trên GitHub): dùng thẻ <audio> nhưng giữ cách gọi giống trình phát YouTube
+function makeMp3Player(host, a, opts) {
+  const box = document.getElementById(host); if (!box) return Promise.reject();
+  const au = document.createElement('audio');
+  au.src = a.url; au.preload = 'auto'; au.controls = !!opts.controls; au.style.width = '100%';
+  box.replaceWith(au); au.id = host;
+  const wrap = au.closest('.yt-wrap');
+  if (wrap) { wrap.classList.add('mp3'); if (!opts.controls) wrap.style.display = 'none'; }
+  const start = a.bat_dau || 0, end = a.ket_thuc || 0;
+  const fire = d => (opts.onState || (() => { }))({ data: d });
+  au.addEventListener('play', () => fire(1)); au.addEventListener('pause', () => { if (!au.ended) fire(2); });
+  au.addEventListener('ended', () => fire(0));
+  au.addEventListener('timeupdate', () => { if (end && au.currentTime >= end) { au.pause(); fire(0); } });
+  au.addEventListener('error', () => { const c = $('#audio-ctl'); if (c) c.innerHTML = '<span class="flag">Không phát được file audio. Báo ELH kiểm tra link audio.</span>'; });
+  const p = {
+    mp3: true,
+    playVideo: () => { const r = au.play(); if (r && r.catch) r.catch(() => { }); },
+    pauseVideo: () => au.pause(),
+    seekTo: t => { au.currentTime = Math.max(0, t); },
+    getCurrentTime: () => au.currentTime,
+    getPlayerState: () => au.ended ? 0 : au.paused ? 2 : 1,
+    setPlaybackRate: r => { au.playbackRate = r; },
+    destroy: () => { au.pause(); au.removeAttribute('src'); au.load(); const d = document.createElement('div'); d.id = host; au.replaceWith(d); }
+  };
+  player = p;
+  return new Promise(res => {
+    let done = false; const go = () => { if (done) return; done = true; if (start) au.currentTime = start; res(p); };
+    au.addEventListener('loadedmetadata', go, { once: true }); setTimeout(go, 4000);
+  });
+}
 function makePlayer(host, a, opts) {
   destroyPlayer();
+  if (!a.youtube_id && a.url) return makeMp3Player(host, a, opts);
   const vars = { rel: 0, modestbranding: 1, playsinline: 1, controls: opts.controls ? 1 : 0, disablekb: opts.controls ? 0 : 1, start: Math.floor(a.bat_dau || 0) };
   if (a.ket_thuc) vars.end = Math.ceil(a.ket_thuc);
   return loadYT().then(() => new Promise(res => {
@@ -327,12 +358,12 @@ function makePlayer(host, a, opts) {
 }
 function setupExamAudio() {
   const ex = S.exam, a = ex.lesson.audio, ctl = $('#audio-ctl');
-  if (!a || !a.youtube_id) { ctl.innerHTML = '<span class="flag">Bài chưa có link audio hợp lệ.</span>'; return; }
+  if (!a || (!a.youtube_id && !a.url)) { ctl.innerHTML = '<span class="flag">Bài chưa có link audio hợp lệ.</span>'; return; }
   ctl.innerHTML = loading('Đang tải audio…');
   makePlayer('yt', a, {
     controls: !ex.timed,
     onState: e => {
-      if (e.data === YT.PlayerState.ENDED && S.exam && S.exam.timed) {
+      if (e.data === 0 && S.exam && S.exam.timed) {
         S.exam.audioEnded = true;
         if (!S.exam.deadline) { S.exam.deadline = Date.now() + 15000; }
         saveExam(); drawAudioCtl();
@@ -343,7 +374,8 @@ function setupExamAudio() {
   }).then(() => {
     if (ex.timed && ex.audioStartedAt && !ex.audioEnded) { player.seekTo((a.bat_dau || 0) + (Date.now() - ex.audioStartedAt) / 1000, true); player.playVideo(); }
     drawAudioCtl();
-  }).catch(() => { ctl.innerHTML = '<span class="flag">Không tải được trình phát YouTube. Kiểm tra mạng rồi tải lại trang.</span>'; });
+    if (player && player.mp3 && ex.rate) player.setPlaybackRate(ex.rate);
+  }).catch(() => { ctl.innerHTML = '<span class="flag">Không tải được trình phát audio. Kiểm tra mạng rồi tải lại trang.</span>'; });
 }
 function drawAudioCtl() {
   const ex = S.exam, ctl = $('#audio-ctl');

@@ -166,9 +166,11 @@ dialog::backdrop{background:#09263f88}
 .legend i.lg-c{background:#2f9e5b;border-color:#2f9e5b}.legend i.lg-w{background:#d9534f;border-color:#d9534f}
 .review.flash{box-shadow:0 0 0 3px var(--sky)}
 .diag .weak{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;border-top:1px solid var(--line);padding:10px 0}
-.btn.locked{opacity:.7;cursor:default;background:#f3f5f7}
+.btn.locked{display:inline-block;padding:10px 14px;border:1px dashed #c9d6e2;border-radius:9px;background:#f3f5f7;color:#5b6b78;font-weight:650;cursor:default}
 .drow{display:grid;grid-template-columns:220px 1fr 50px;gap:10px;align-items:center;margin:6px 0}
 .dbar{background:#eef1f4;border-radius:6px;height:10px;overflow:hidden}.dbar i{display:block;height:100%}
 .dbar .hi{background:#2f9e5b}.dbar .mid{background:#de9422}.dbar .lo{background:#d9534f}
 @media (max-width:700px){.drow{grid-template-columns:1fr 1fr 44px}}
 .row .legend{display:flex;gap:14px;flex-wrap:wrap}
+.yt-wrap.mp3{width:100%;height:auto;aspect-ratio:auto;background:none;overflow:visible}
+.yt-wrap.mp3 audio{width:100%;height:40px}

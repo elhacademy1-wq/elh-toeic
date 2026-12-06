@@ -244,7 +244,7 @@ function newLessonForm() {
   const m = UP.meta, inp = (k, label, ph = '', type = 'text') => `<label class="meta">${label}<input type="${type}" value="${esc(m[k] || '')}" placeholder="${esc(ph)}" oninput="UP.meta['${k}']=this.value" style="padding:8px;border:1px solid #d9e4ef;border-radius:8px;font:inherit"></label>`;
   return `<div class="filters">${inp('ma_bai', 'Mã bài (không dấu)', 'ví dụ HACKERS-T1-R-P5')}${inp('bo_de', 'Bộ đề', 'ví dụ Hackers 3')}${inp('test', 'Test', '1')}
     <label class="meta">Kỹ năng<select onchange="UP.meta.ky_nang=this.value"><option value="">–</option>${['Reading', 'Listening'].map(x => `<option ${m.ky_nang === x ? 'selected' : ''}>${x}</option>`).join('')}</select></label>
-    ${inp('part', 'Part', '5')}${inp('ten_bai', 'Tên bài', 'Hackers 3 · Test 1 · Part 5')}${inp('thoi_luong_phut', 'Thời lượng (phút)', '', 'number')}</div>`;
+    ${inp('part', 'Part', '5')}${inp('ten_bai', 'Tên bài', 'Hackers 3 · Test 1 · Part 5')}${inp('thoi_luong_phut', 'Thời lượng (phút)', '', 'number')}${inp('audio_url', 'Link audio (bài Listening)', 'ví dụ Practice1_Part1.mp3 hoặc link YouTube')}</div>`;
 }
 window.renderUpload = function () {
   if (!isTeacher()) { go('home'); return; }
